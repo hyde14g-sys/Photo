@@ -619,6 +619,15 @@
     },
     async saveFbCustomer(key, name) {
       await setDoc(doc(db, "meta", "fbCustomers"), { map: { [key]: name } }, { merge: true });
+    },
+    // 3.38 半自動列單：本週全部未開單的分貨＋FB 名字＋FB→客人＋名字對應
+    async weekUnbilled() {
+      const wk = wkKey(new Date());
+      const [snap, fm, fc, am] = await Promise.all([
+        getDocs(query(collection(db, "sort_items"), where("week", "==", wk))),
+        getDoc(doc(db, "meta", "sortFb")), getDoc(doc(db, "meta", "fbCustomers")), aliases(true)]);
+      return { week: wk, items: snap.docs.map(d => d.data()).filter(x => !x.billedOrder),
+               fmap: fm.exists() ? (fm.data().map || {}) : {}, cmap: fc.exists() ? (fc.data().map || {}) : {}, amap: am || {} };
     }
   };
 
@@ -634,7 +643,7 @@
 <div class="header">
   <div style="display:flex;align-items:center;justify-content:center;gap:16px;flex-wrap:wrap">
     <img src="data:image/jpeg;base64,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" alt="史塔兔" style="width:64px;height:64px;border-radius:50%;object-fit:cover;border:2px solid var(--accent);box-shadow:0 0 16px rgba(245,197,66,0.4)">
-    <h1>史塔兔 GOGO STAR 2 <span style="font-size:0.45em;color:var(--muted);font-weight:400;vertical-align:middle;letter-spacing:0.05em">Ver 3.37</span></h1>
+    <h1>史塔兔 GOGO STAR 2 <span style="font-size:0.45em;color:var(--muted);font-weight:400;vertical-align:middle;letter-spacing:0.05em">Ver 3.38</span></h1>
   </div>
   <p id="dailyQuote" style="color:#39ff14;text-shadow:0 0 8px #39ff14;">輕輕鬆鬆算訂單 老婆辛苦了</p>
 </div>
@@ -653,6 +662,8 @@
           <button class="btn-primary" style="padding:9px 16px;white-space:nowrap" onclick="slSearch()">🔍 搜尋</button>
           <button class="btn-secondary" id="slScanBtn" style="padding:9px 12px;white-space:nowrap;color:#60a5fa;border-color:#60a5fa" onclick="slScanOpen(slSavedCam())">📷 掃碼</button>
         </div>
+        <button class="btn-secondary" style="margin-top:8px;width:100%;padding:9px;color:#4ade80;border-color:#4ade80" onclick="qOpen()">📋 本週待開單（半自動列單）</button>
+        <div id="qBox"></div>
         <datalist id="slNameList"></datalist>
         <div id="slResult"></div>
       </div>
@@ -2432,6 +2443,7 @@ function saveCurrentCustomer() {
     if (creditBalance > 0) alert(`${pre}\n💰 預留金餘額 $${creditBalance} 已記錄，下次訂單自動提示${sk}`);
     else alert(`${pre}${mergedFromIds.length > 0 ? '\n已標記 ' + mergedFromIds.length + ' 筆舊單為「已併入」' : ''}${sk}`);
     pendingMergedIds = [];
+    if (window.qOnSaved) { try { window.qOnSaved(name, exportText); } catch (e) { console.warn(e); } }
     clearInput();
   };
   doSave();
@@ -4015,7 +4027,7 @@ async function slRender() {
 }
 
 // 帶入：客人名字 + 金額相同合併成一行（金額×數量）
-function slImport() {
+function slImport(silent) {
   const st = slState, un = slUnbilled(); if (!st || !un.length) return;
   const cur = document.getElementById('customerNameInput').value.trim();
   if (window.pendingSort && window.pendingSort.name === st.name && !confirm('這位客人的分貨已經帶入過了，要再帶入一次嗎？（會重複加到訂單明細）')) return;
@@ -4028,6 +4040,7 @@ function slImport() {
   else { document.getElementById('customerNameInput').value = st.name; if (typeof updateOrderCustomerTag === 'function') updateOrderCustomerTag(st.name); }
   window.pendingSort = { name: st.name, ids: un.map(x => x.id), fbKey: st.fbKey || '' };
   renderTable(); generateExport();
+  if (silent) return;
   alert(`✅ 已帶入 ${un.length} 件、${byPrice.size} 種金額，合計 ${slMoney(un.reduce((s, x) => s + x.price, 0))}\n存單後這些分貨會標記為「已開單」`);
 }
 
@@ -4060,6 +4073,121 @@ async function slShare(files) {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000); return true;
 }
 function slShareAll() { if (slState && slState.merges.length) slShare(slState.merges.map(m => new File([m.blob], m.file, { type: 'image/jpeg' }))); }
+
+// ══ 3.38 半自動列單：本週待開單清單 → 點客人自動帶入 → 提示前期／預留金 → 存單 → 分享合併圖＋結單圖 → 下一位 ══
+let qState = null;   // { list:[group], done:Set, cur:group, merges, rawName }
+function qBox(h) { const b = document.getElementById('qBox'); if (b) b.innerHTML = h; }
+async function qOpen() {
+  if (!window.sortLink || !window.sortLink.weekUnbilled) return alert('資料庫尚未連線');
+  qBox('<div style="padding:8px 0;color:var(--muted);font-size:0.85rem">⏳ 讀取本週分貨中...</div>');
+  let r; try { r = await window.sortLink.weekUnbilled(); } catch (e) { return qBox(`<div style="color:#fb7185;padding:8px 0">❌ 讀取失敗：${slEsc(e.message)}</div>`); }
+  const names = new Set(window.customerNames || []), g = new Map();
+  r.items.forEach(it => {
+    const k = it.fbKey || slFbKey(it.fb);
+    const linked = !!(k && r.cmap[k]);
+    const cust = (linked && r.cmap[k]) || r.amap[it.name] || (k && r.fmap[k] ? r.fmap[k].disp : it.name);
+    const e = g.get(cust) || { cust, items: [], keys: new Map(), raws: new Set(), linked: true };
+    e.items.push(it); e.raws.add(it.name); if (!linked) e.linked = false;
+    if (k && !e.keys.has(k)) e.keys.set(k, it.fb || ''); g.set(cust, e);
+  });
+  const list = [...g.values()].map(e => ({ ...e, n: e.items.length, sum: e.items.reduce((s, x) => s + (x.price || 0), 0),
+    unknown: !e.linked && !names.has(e.cust), multi: e.keys.size > 1 && !e.linked }));
+  list.sort((a, b) => a.n - b.n || a.sum - b.sum);
+  const done = qState && qState.week === r.week ? qState.done : new Set();
+  qState = { week: r.week, list, done, cur: null, merges: [] };
+  qRender();
+}
+function qRender(extra) {
+  const st = qState; if (!st) return;
+  const left = st.list.filter(x => !st.done.has(x.cust));
+  const row = (x, i) => {
+    const d = st.done.has(x.cust), on = st.cur && st.cur.cust === x.cust;
+    return `<div data-qi="${i}" style="display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid #2a2a36;cursor:pointer;${on ? 'background:rgba(245,197,66,0.12);' : ''}${d ? 'opacity:0.45;' : ''}">
+      <span style="flex:1;font-size:0.9rem">${d ? '✅ ' : ''}${slEsc(x.cust)}${x.unknown ? ' <span style="color:#fb923c;font-size:0.75rem">⚠️要選客戶</span>' : ''}${x.multi ? ' <span style="color:#c4b5fd;font-size:0.75rem">👥同名多FB</span>' : ''}</span>
+      <span style="color:var(--muted);font-size:0.8rem">${x.n} 件</span><b style="font-size:0.85rem">${slMoney(x.sum)}</b></div>`;
+  };
+  qBox(`<div style="margin-top:10px;border:2px solid #4ade80;border-radius:10px;overflow:hidden">
+    <div style="display:flex;align-items:center;gap:8px;padding:8px 10px;background:rgba(74,222,128,0.08)">
+      <b style="flex:1;color:#4ade80">📋 本週待開單：剩 ${left.length} 位（件數少的在前）</b>
+      <button class="btn-secondary" style="padding:4px 10px;font-size:0.75rem" onclick="qOpen()">↻</button>
+      <button class="btn-secondary" style="padding:4px 10px;font-size:0.75rem" onclick="qState=null;qBox('')">✕</button></div>
+    ${extra || ''}
+    <div style="max-height:260px;overflow-y:auto">${st.list.map(row).join('') || '<div style="padding:10px;color:var(--muted)">本週沒有未開單的分貨 🎉</div>'}</div></div>`);
+}
+document.addEventListener('click', e => { const r = e.target.closest('[data-qi]'); if (r && qState) qPick(qState.list[+r.dataset.qi]); });
+async function qPick(x) {
+  const st = qState; if (!x) return;
+  if ((orders.length || document.getElementById('customerNameInput').value.trim()) && !confirm('目前畫面上的訂單還沒存，要清掉改列「' + x.cust + '」嗎？')) return;
+  clearInput(); st.cur = x; st.merges = []; st.saved = null;
+  qRender(`<div style="padding:8px 10px;color:var(--muted);font-size:0.85rem">⏳ 讀取「${slEsc(x.cust)}」...</div>`);
+  const [k0, fb0] = [...x.keys.entries()][0] || [];
+  if (x.multi || !k0) {   // 同名多 FB 或沒有 FB：走名字搜尋（會跳選 FB 的框），選好後自己按「帶入訂單」
+    await slSearch([...x.raws][0]);
+    if (!slState || slFbGroups || !slUnbilled().length) { qRender(qHint(x, '👆 請在下方先選對 FB，再按「⬇ 帶入訂單」；存單後會自動回到這裡')); return; }
+  } else await slSearchFb(k0, fb0, [...x.raws][0]);
+  if (!slState || !slUnbilled().length) { qRender(qHint(x, '⚠️ 讀不到這位的照片，請看下方訊息')); return; }
+  const name = slState.name;
+  document.getElementById('customerNameInput').value = name;   // 不走自動套用，寄件方式讓你自己點
+  slImport(true);
+  try { await window.loadCustomerOrders(name); } catch (e) {}
+  if (typeof autoApplyLastPrefs === 'function') autoApplyLastPrefs(name);   // 帳號照上次
+  shippingMode = '超商'; setShipping('超商');   // 再點一次＝取消：寄件方式清空、按鈕畫面也重設
+  generateExport();
+  qRender(qHint(x));
+}
+function qHint(x, msg) {
+  const name = (slState && slState.name) || x.cust;
+  const uns = (window.customerDb || []).filter(r => r.name === name && !r.settled && !r.mergedInto && (r.totalAmount || 0) > 0);
+  const ua = uns.reduce((s, r) => s + (r.totalAmount || 0), 0), cr = getCreditBalance(name);
+  return `<div style="padding:10px;border-bottom:1px solid #2a2a36;font-size:0.85rem">
+    <div><b style="color:#f5c542">▶ ${slEsc(name)}</b>　已帶入 ${slUnbilled().length} 件</div>
+    ${msg ? `<div style="color:#fb923c;margin-top:4px">${msg}</div>` : ''}
+    ${x.unknown ? `<div style="color:#fb923c;margin-top:4px">⚠️ 史塔兔客戶名單沒有這個名字：確認是不是新客人，或在下方按「改」指定是哪位</div>` : ''}
+    ${uns.length ? `<div style="margin-top:6px">📌 有 ${uns.length} 筆前期未結 ${slMoney(ua)}　<button class="btn-secondary" style="padding:4px 10px;font-size:0.78rem;color:#60a5fa;border-color:#60a5fa" onclick="qMerge()">併入</button></div>` : ''}
+    ${cr > 0 ? `<div style="margin-top:6px">💰 預留金 ${slMoney(cr)}　<button class="btn-secondary" style="padding:4px 10px;font-size:0.78rem;color:#f472b6;border-color:#f472b6" onclick="qCredit()">扣預留金</button></div>` : ''}
+    <div style="margin-top:6px;color:var(--muted)">👉 請點選寄件方式（超取／郵局），確認後按「儲存本單」</div></div>`;
+}
+function qMerge() {
+  const name = (slState && slState.name) || ''; 
+  pendingMergeRecords = (window.customerDb || []).filter(r => r.name === name && !r.settled && !r.mergedInto && (r.totalAmount || 0) > 0);
+  if (!pendingMergeRecords.length) return; mergeUnsettled(); slToast('📌 已併入前期');
+}
+function qCredit() { const name = (slState && slState.name) || '', cr = getCreditBalance(name); if (cr > 0) { applyCreditBalance(cr); slToast('💰 已扣預留金 ' + slMoney(cr)); } }
+window.qOnSaved = function (name, text) {
+  const st = qState; if (!st || !st.cur) return;
+  st.done.add(st.cur.cust);
+  st.merges = (slState && slState.merges || []).map(m => ({ blob: m.blob, file: m.file }));
+  st.saved = { name, text, raw: (slState && (slState.rawName || slState.name)) || name };
+  setTimeout(() => qRender(`<div style="padding:10px;border-bottom:1px solid #2a2a36">
+    <div style="color:#4ade80;font-weight:700">✅ 已存「${slEsc(name)}」</div>
+    <button class="btn-primary" style="width:100%;margin-top:8px;padding:11px" onclick="qShare()">📤 分享合併圖＋結單圖（${st.merges.length + 1} 張）</button>
+    <button class="btn-secondary" style="width:100%;margin-top:6px;padding:9px;color:#4ade80;border-color:#4ade80" onclick="qNext()">➡ 下一位</button></div>`), 0);
+};
+function qNext() { const st = qState; if (!st) return; const n = st.list.find(x => !st.done.has(x.cust)); if (n) qPick(n); else { st.cur = null; qRender('<div style="padding:10px;color:#4ade80">🎉 本週都列完了</div>'); } }
+// 結單文字 → 一張白底圖（放在合併圖最後一張）
+async function qTextImage(name, text) {
+  const W = 1080, P = 60, FS = 40, LH = 60, c = document.createElement('canvas'), ctx = c.getContext('2d');
+  ctx.font = `700 ${FS}px "Noto Sans TC",sans-serif`;
+  const lines = [];
+  String(text).split('\n').forEach(l => { let cur = ''; for (const ch of l) { if (ctx.measureText(cur + ch).width > W - P * 2) { lines.push(cur); cur = ch; } else cur += ch; } lines.push(cur); });
+  c.width = W; c.height = P * 2 + lines.length * LH;
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, c.height);
+  ctx.font = `700 ${FS}px "Noto Sans TC",sans-serif`; ctx.textBaseline = 'top';
+  lines.forEach((l, i) => { ctx.fillStyle = /匯款總金額|預留金餘額/.test(l) ? '#d00' : '#111'; ctx.fillText(l, P, P + i * LH); });
+  const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9));
+  return new File([blob], `${String(name).replace(/[\\/:*?"<>|#\[\]]/g, '_')}_結單.jpg`, { type: 'image/jpeg' });
+}
+async function qShare() {
+  const st = qState; if (!st || !st.saved) return;
+  const keep = slState; slState = { rawName: st.saved.raw, name: st.saved.name }; slCopyName(); slState = keep;   // 先複製名字（要在按下的當下）
+  const tf = await qTextImage(st.saved.name, st.saved.text);
+  const files = st.merges.map(m => new File([m.blob], m.file, { type: 'image/jpeg' })).concat([tf]);
+  if (navigator.canShare && navigator.canShare({ files })) {
+    try { await navigator.share({ files }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  alert('這台手機不能一次分享多張，改成逐張下載');
+  files.forEach(f => { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); });
+}
 
 function slAfterSaved(n) { if (slState) { const ids = new Set(window.pendingSort.ids); slAll().forEach(x => { if (ids.has(x.id)) x.billedOrder = 'saved'; }); if (window.pendingSort.fbKey && slState.fbKey === window.pendingSort.fbKey) { slState.linked = true; slState.name = document.getElementById('customerNameInput').value.trim() || slState.name; } } window.pendingSort = null; setTimeout(() => { if (slState) slRender(); }, 0); }
 function slRefreshIfShowing() { if (slState && slState.fbKey) slSearchFb(slState.fbKey, slState.fbUrl, slState.rawName, slState.strict); else if (slState) slSearch(slState.name); }
